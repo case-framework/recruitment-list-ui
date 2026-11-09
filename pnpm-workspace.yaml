@@ -2,6 +2,9 @@ allowBuilds:
   msw: true
   sharp: true
   unrs-resolver: true
+overrides:
+  # Patch AJV's transitive URI parser without changing its major version.
+  fast-uri: ^3.1.9
 minimumReleaseAgeExclude:
   - react
   - react-dom
