@@ -1,6 +1,8 @@
 import { BuildingIcon } from "lucide-react";
 import PconderzoekLogoCard from "../../_components/pconderzoek-logo-card";
 import LoginClient from "./_components/login-client";
+import DevLoginForm from "./_components/dev-login-form";
+import { isDevLoginEnabled, isOIDCLoginEnabled } from "@/lib/dev-login";
 import { auth } from "@/auth";
 import { redirect } from "next/navigation";
 
@@ -32,9 +34,12 @@ export default async function Page({
                     </p>
                 </div>
 
-                <div>
-                    <LoginClient />
-                </div>
+                {isDevLoginEnabled() && <DevLoginForm redirectTo={resolvedSearchParams.redirectTo || '/'} />}
+
+                {isOIDCLoginEnabled() && <div>
+                    {/* With the development login on, the page has to stay open to choose from. */}
+                    <LoginClient autoLogin={!isDevLoginEnabled()} />
+                </div>}
             </div>
         </PconderzoekLogoCard>
 

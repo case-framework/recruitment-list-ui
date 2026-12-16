@@ -40,6 +40,22 @@ RECOVERY_MODE_EMAIL=admin@example.com
 
 This flag should remain unset during normal operation and only be enabled temporarily for account recovery or emergency administrative access.
 
+## Development login
+
+To run the app without an OIDC provider (on a developer's machine, for end-to-end tests, or in a local stack), set `DEV_LOGIN_USERS` to a JSON list of users. The login page then shows an email and password form, and signing in goes through the recruitment list API like an OIDC login does:
+
+```env
+DEV_LOGIN_USERS='[{"email":"admin@example.com","password":"admin","name":"Admin","roles":["ADMIN"]},{"email":"researcher@example.com","password":"researcher","name":"Researcher"}]'
+```
+
+- The role `ADMIN` makes a user an admin. The API also makes the very first user an admin, whatever their roles, so on an empty database sign in as the admin first.
+- Everyone else gets their access in the app: an admin gives permissions in "User Management" or in a list's settings, after the user has signed in once.
+- The OIDC login stays on next to it only if its issuer (`MS_ENTRA_ISSUER` or `OIDC_ISSUER`) is set, and no longer starts by itself.
+
+Never set `DEV_LOGIN_USERS` in a deployment: anyone who knows a listed password gets that user's access.
+
+`ALLOWED_DEV_ORIGINS` (comma-separated hosts) lets `next dev` serve its scripts and hot reload to hosts other than localhost, for example a test machine's name on the network.
+
 ## Learn More
 
 To learn more about Next.js, take a look at the following resources:
