@@ -152,7 +152,8 @@ export const {
                     } catch (e) {
                         console.error(e)
                         // Fail the sign-in itself, so no session cookie is issued and the form can be retried. An
-                        // AuthError, because Auth.js logs the submitted form, password included, for any other error.
+                        // AuthError, because for any other error Auth.js passes the submitted form, password
+                        // included, to the debug logger.
                         throw new AuthError('The recruitment list API did not accept the login');
                     }
                     return token;

@@ -50,6 +50,7 @@ DEV_LOGIN_USERS='[{"email":"admin@example.com","password":"admin","name":"Admin"
 
 - The role `ADMIN` makes a user an admin. The API also makes the very first user an admin, whatever their roles, so on an empty database sign in as the admin first.
 - Everyone else gets their access in the app: an admin gives permissions in "User Management" or in a list's settings, after the user has signed in once.
+- The list wins over changes in the app: at their next sign-in or session renewal, a listed user who was deleted there is created again, and one with the role `ADMIN` who was demoted is an admin again.
 - The OIDC login stays on next to it only if its issuer (`MS_ENTRA_ISSUER` or `OIDC_ISSUER`) is set, and no longer starts by itself.
 
 Never set `DEV_LOGIN_USERS` in a deployment: anyone who knows a listed password gets that user's access.

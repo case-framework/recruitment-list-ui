@@ -31,9 +31,7 @@ const DevLoginForm: React.FC<{ redirectTo: string }> = ({ redirectTo }) => {
                 );
                 return;
             }
-            // Only within this app, so the login can't send anyone elsewhere.
-            const target = new URL(redirectTo, window.location.origin);
-            window.location.href = target.origin === window.location.origin ? target.href : '/';
+            window.location.href = redirectTo;
         });
     };
 
