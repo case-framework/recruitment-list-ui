@@ -6,13 +6,13 @@ import { useSearchParams } from 'next/navigation';
 import React, { useEffect, useTransition } from 'react';
 import { signIn } from 'next-auth/react';
 
-const LoginClient: React.FC = () => {
+const LoginClient: React.FC<{ autoLogin: boolean }> = ({ autoLogin }) => {
     const searchParams = useSearchParams();
     const [isPending, startTransition] = useTransition();
 
 
     const redirectToURL = searchParams.get('redirectTo') || '/';
-    const autoLoginOff = searchParams.get('auto-login') === 'false';
+    const autoLoginOff = !autoLogin || searchParams.get('auto-login') === 'false';
 
 
     const performLogin = (redirectTo?: string) => {

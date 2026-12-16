@@ -1,10 +1,13 @@
-import NextAuth from "next-auth"
+import NextAuth, { AuthError } from "next-auth"
 import "next-auth"
+import type { JWT } from "next-auth/jwt"
 
 import { Provider } from "next-auth/providers"
 import { extendSessionRequest, getRenewTokenRequest, signInWithIdPRequest } from "./lib/backend/auth-methods";
 import { RenewOIDCToken } from "./lib/backend/renew-oidc-token";
 import MSEntraIDProvider from "next-auth/providers/microsoft-entra-id";
+import Credentials from "next-auth/providers/credentials";
+import { DEV_LOGIN_PROVIDER_ID, devLoginSub, findDevLoginUser, isDevLoginEnabled, isOIDCLoginEnabled } from "./lib/dev-login";
 
 
 export const PUBLIC_ROUTES = [
@@ -47,7 +50,9 @@ const MsEntraIDProvider = MSEntraIDProvider({
 const providers: Provider[] = []
 
 const useMsEntraID = process.env.USE_MS_ENTRA_ID === 'true'
-if (useMsEntraID) {
+if (!isOIDCLoginEnabled()) {
+    // Development login only (see lib/dev-login.ts).
+} else if (useMsEntraID) {
     providers.push(
         MsEntraIDProvider,
     )
@@ -74,6 +79,51 @@ if (useMsEntraID) {
     )
 }
 
+// Local login with email and password, only when DEV_LOGIN_USERS is set (see lib/dev-login.ts).
+const DevLoginProvider = Credentials({
+    id: DEV_LOGIN_PROVIDER_ID,
+    name: 'Development login',
+    credentials: {
+        email: { label: 'Email' },
+        password: { label: 'Password', type: 'password' },
+    },
+    authorize: (credentials) => {
+        const devUser = findDevLoginUser(String(credentials?.email ?? ''));
+        if (!devUser || devUser.password !== credentials?.password) {
+            return null;
+        }
+        return {
+            id: devLoginSub(devUser.email),
+            name: devUser.name || devUser.email,
+            email: devUser.email,
+        };
+    },
+})
+
+if (isDevLoginEnabled()) {
+    console.warn('DEV_LOGIN_USERS is set: login with email and password is on. Never set it in a deployment.')
+    providers.push(DevLoginProvider)
+}
+
+/** Signs in to the recruitment list API as a development login user, as the OIDC login does for its users. */
+const signInDevLoginUser = async (token: JWT, email: string) => {
+    const devUser = findDevLoginUser(email);
+    if (!devUser) {
+        throw new Error('Not a development login user');
+    }
+    const response = await signInWithIdPRequest({
+        sub: devLoginSub(devUser.email),
+        name: devUser.name || devUser.email,
+        email: devUser.email,
+        roles: devUser.roles ?? [],
+    });
+    token.CASESessionID = response.sessionID;
+    token.CASEaccessToken = response.accessToken;
+    token.expiresAt = response.expiresAt;
+    token.renewSessionAt = Math.floor((response.expiresAt + (Date.now() / 1000)) / 2);
+    token.isAdmin = response.isAdmin;
+}
+
 export const {
     handlers: { GET, POST },
     auth,
@@ -83,6 +133,9 @@ export const {
     providers: providers,
     trustHost: true,
     basePath: '/api/auth',
+    // A name of its own: cookies don't know ports, so with Auth.js's default name, another app on the same host
+    // (a participant webapp in a local stack) and this one would end each other's sessions.
+    cookies: { sessionToken: { name: 'recruitment-list-app' } },
     session: {
         strategy: "jwt",
     },
@@ -93,6 +146,18 @@ export const {
         async jwt({ token, user, account }) {
             if (account) {
                 token.provider = account.provider;
+                if (account.provider === DEV_LOGIN_PROVIDER_ID) {
+                    try {
+                        await signInDevLoginUser(token, user.email ?? '');
+                    } catch (e) {
+                        console.error(e)
+                        // Fail the sign-in itself, so no session cookie is issued and the form can be retried. An
+                        // AuthError, because for any other error Auth.js passes the submitted form, password
+                        // included, to the debug logger.
+                        throw new AuthError('The recruitment list API did not accept the login');
+                    }
+                    return token;
+                }
                 if (account.provider === 'oidc-provider') {
                     if (!user.sub) {
                         return {
@@ -128,7 +193,19 @@ export const {
                     return token
                 }
                 return token
+            } else if (token.provider === DEV_LOGIN_PROVIDER_ID && !findDevLoginUser(token.email ?? '')) {
+                // The user was removed from DEV_LOGIN_USERS, or the development login was turned off: end the session.
+                return null;
             } else if (typeof token.renewSessionAt === 'number' && Date.now() > token.renewSessionAt * 1000) {
+                if (token.provider === DEV_LOGIN_PROVIDER_ID) {
+                    // No OIDC token to renew: sign in again as the same user.
+                    try {
+                        await signInDevLoginUser(token, token.email ?? '');
+                    } catch (e) {
+                        console.error('Failed to renew the development login session', e);
+                    }
+                    return token;
+                }
                 if (token.provider === 'oidc-provider') {
 
                     if (process.env.DISABLE_TOKEN_REFRESH === 'true') {
@@ -196,7 +273,7 @@ export const {
         }
     },
     logger: {
-        debug: (...args) => console.log(...args),
+        // No debug here: Auth.js calls it even when its debug option is off, with the identity provider's tokens.
         error: (...args) => console.error(...args),
         warn: (...args) => console.warn(...args),
     }
